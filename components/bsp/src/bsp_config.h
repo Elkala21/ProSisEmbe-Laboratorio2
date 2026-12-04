@@ -33,4 +33,15 @@
 /* 0 = common cathode, 1 = common anode (LEDC inverts the PWM output) */
 #define BSP_RGB_LED_COMMON_ANODE                0
 
+/*
+ * Buttons: internal pull-up enabled and button wired between GPIO and GND,
+ * so the pin reads 1 when released and 0 while pressed (active low).
+ */
+#define BSP_BUTTON_1_GPIO                       GPIO_NUM_17
+#define BSP_BUTTON_2_GPIO                       GPIO_NUM_18
+#define BSP_BUTTON_3_GPIO                       GPIO_NUM_19
+
+/* 30 ms: longer than typical contact bounce (5-20 ms), short enough to feel instant */
+#define BSP_BUTTON_DEBOUNCE_MS                  30
+
 #endif /* BSP_CONFIG_H */
