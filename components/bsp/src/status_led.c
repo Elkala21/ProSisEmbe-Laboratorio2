@@ -7,14 +7,8 @@
 static bool level = false;
 static bool initialized = false;
 
-esp_err_t status_led_init(void)
+static esp_err_t led_configuration(void)
 {
-    esp_err_t err;
-
-    if (initialized == true) {
-        return ESP_OK;
-    }
-
     gpio_config_t cfg = {
         .pin_bit_mask = 1ULL << BSP_STATUS_LED_GPIO,
         .mode         = GPIO_MODE_OUTPUT,
@@ -23,10 +17,21 @@ esp_err_t status_led_init(void)
         .intr_type    = GPIO_INTR_DISABLE
     };
 
+    return gpio_config(&cfg);
+}
+
+esp_err_t status_led_init(void)
+{
+    esp_err_t err;
+
+    if (initialized == true) {
+        return ESP_OK;
+    }
+
     err = gpio_set_level(BSP_STATUS_LED_GPIO, level);
     if (err != ESP_OK) return err;
 
-    err = gpio_config(&cfg);
+    err = led_configuration();
     if (err != ESP_OK) return err;
 
     initialized = true;
