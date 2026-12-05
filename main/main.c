@@ -3,9 +3,11 @@
 #include "rgb_led.h"
 #include "buttons.h"
 #include "rgb_control.h"
+#include "serial_line.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <stdio.h>
+#include <stdbool.h>
 
 #define STATUS_TOGGLE_PERIOD_MS 1000
 /* 10 ms = 1 FreeRTOS tick: fast enough to never miss a button press (~50 ms min) */
@@ -16,12 +18,6 @@
 #define BUTTON_CHANNEL_SELECT   BUTTON_1
 #define BUTTON_BRIGHTNESS_UP    BUTTON_2
 #define BUTTON_BRIGHTNESS_DOWN  BUTTON_3
-
-/* static const char *const button_names[BUTTON_COUNT] = {
-    [BUTTON_CHANNEL_SELECT]  = "channel select",
-    [BUTTON_BRIGHTNESS_UP]   = "brightness up",
-    [BUTTON_BRIGHTNESS_DOWN] = "brightness down",
-}; */
 
 static const char channel_letters[RGB_LED_COLOR_COUNT] = {
     [RGB_LED_COLOR_RED]     = 'R',
@@ -34,6 +30,7 @@ void app_main(void)
     ESP_ERROR_CHECK(bsp_init());
 
     TickType_t last_toggle = 0;
+    char line[SERIAL_LINE_MAX_LEN + 1];
 
     while (1) {
         TickType_t now = xTaskGetTickCount();
@@ -74,6 +71,17 @@ void app_main(void)
                 rgb_control_get_brightness(RGB_LED_COLOR_GREEN),
                 rgb_control_get_brightness(RGB_LED_COLOR_BLUE)
             );
+        }
+
+        bool line_ready;
+        esp_err_t err = serial_line_read(line, sizeof(line), &line_ready);
+
+        if (err == ESP_ERR_INVALID_SIZE) {
+            printf("Error: line too long (max %d characteres)\n", SERIAL_LINE_MAX_LEN);
+        }
+
+        if ((err == ESP_OK) && (line_ready == true)) {
+            printf("Recived: \"%s\"\n", line);
         }
 
         vTaskDelay(pdMS_TO_TICKS(MAIN_LOOP_PERIOD_MS));

@@ -3,6 +3,7 @@
 
 #include "driver/gpio.h"
 #include "driver/ledc.h"
+#include "driver/uart.h"
 
 /* Status LED: GPIO2 drives the on-board LED of the ESP32 DevKit */
 #define BSP_STATUS_LED_GPIO                     GPIO_NUM_2
@@ -43,5 +44,12 @@
 
 /* 30 ms: longer than typical contact bounce (5-20 ms), short enough to feel instant */
 #define BSP_BUTTON_DEBOUNCE_MS                  30
+
+/* UART0: wired to the DevKit USB-serial chip, shared with console */
+#define BSP_SERIAL_UART_NUM                     UART_NUM_0
+/* 11520 (lab spec): same as the ESP-IDF console monitor */
+#define BSP_SERIAL_BAUD_RATE                    115200
+/* Must exced then 128-byte hardware FIFO (driver requirement)*/
+#define BSP_SERIAL_RX_BUFFER_SIZE               256
 
 #endif /* BSP_CONFIG_H */

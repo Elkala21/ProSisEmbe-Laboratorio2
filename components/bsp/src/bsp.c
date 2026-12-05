@@ -3,6 +3,7 @@
 #include "status_led.h"
 #include "rgb_led.h"
 #include "buttons.h"
+#include "serial_line.h"
 
 esp_err_t bsp_init(void)
 {
@@ -15,6 +16,9 @@ esp_err_t bsp_init(void)
     if (err != ESP_OK) return err;
 
     err = buttons_init();
+    if (err != ESP_OK) return err;
+
+    err = serial_line_init();
     if (err != ESP_OK) return err;
 
     return ESP_OK;
