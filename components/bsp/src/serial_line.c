@@ -15,8 +15,15 @@ typedef struct {
     bool    overflow;
 } serial_line_rx_t;
 
+/* Line under construction: persists across calls until a terminator arrives */
 static serial_line_rx_t rx;
 
+static bool is_line_end(char c)
+{
+    return (c == '\r') || (c == '\n');
+}
+
+/* Adds c to the line; once full, flags overflow and drops the rest of the line */
 static void rx_append_char(char c)
 {
     if (rx.length >= SERIAL_LINE_MAX_LEN) {
@@ -28,15 +35,11 @@ static void rx_append_char(char c)
     rx.length++;
 }
 
-static bool is_line_end(char c)
-{
-    return (c == '\r') || (c == '\n');
-}
-
+/* Delivers the completed line to the caller and resets rx for the next one */
 static esp_err_t rx_finish_line(char *line, bool *ready)
 {
     if (rx.overflow == true) {
-        rx.length = 0;
+        rx.length   = 0;
         rx.overflow = false;
         return ESP_ERR_INVALID_SIZE;
     }
@@ -98,6 +101,7 @@ esp_err_t serial_line_read(char *line, size_t size, bool *ready)
             continue;
         }
 
+        /* Empty line: either a bare Enter or the LF of a CRLF pair */
         if ((rx.length == 0) && (rx.overflow == false)) {
             continue;
         }

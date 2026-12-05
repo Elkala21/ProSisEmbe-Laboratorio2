@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+/* 64: longest valid command is "RGB=255,255,255" (15 chars); leaves room for typos */
 #define SERIAL_LINE_MAX_LEN 64
 
 /* Safe to call more than once: returns ESP_OK if already initialized */
