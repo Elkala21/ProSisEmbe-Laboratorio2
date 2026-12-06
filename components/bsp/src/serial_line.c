@@ -18,9 +18,25 @@ typedef struct {
 /* Line under construction: persists across calls until a terminator arrives */
 static serial_line_rx_t rx;
 
+/* Terminals sends BS (0x08) or DEL (0x7F) for the Backsapce key, depending on their settings*/
+static bool is_backspace(char c)
+{
+    return (c == '\b') || (c == 0x7F);
+}
+
 static bool is_line_end(char c)
 {
     return (c == '\r') || (c == '\n');
+}
+
+/* Removes the last char of the line; ignored on an empty line */
+static void rx_remove_last_char(void)
+{
+    if (rx.length == 0) {
+        return;
+    }
+
+    rx.length--;
 }
 
 /* Adds c to the line; once full, flags overflow and drops the rest of the line */
@@ -96,6 +112,11 @@ esp_err_t serial_line_read(char *line, size_t size, bool *ready)
 
     uint8_t c;
     while (uart_read_bytes(BSP_SERIAL_UART_NUM, &c, 1, 0) == 1) {
+        if (is_backspace((char)c) == true) {
+            rx_remove_last_char();
+            continue;
+        }
+
         if (is_line_end((char)c) == false) {
             rx_append_char((char)c);
             continue;

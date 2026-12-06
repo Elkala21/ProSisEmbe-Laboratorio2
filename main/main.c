@@ -65,7 +65,6 @@ static void print_help(void)
 
 static void print_rgb_state(void)
 {
-    printf("\n");
     printf("Channel %c | R=%u G=%u B=%u\n",
             channel_letters[rgb_control_get_selected_channel()],
             rgb_control_get_brightness(RGB_LED_COLOR_RED),
@@ -91,6 +90,7 @@ static void print_welcome(void)
 	printf("#################################################\n");
 
     print_help();
+    printf("\n");
     print_rgb_state();
 }
 
@@ -131,6 +131,7 @@ static void handle_line(const char *line)
             break;
 
         case COMMAND_STATUS:
+        printf("\n");
             print_rgb_state();
             break;
 
