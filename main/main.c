@@ -20,6 +20,21 @@
 #define BUTTON_BRIGHTNESS_UP    BUTTON_2
 #define BUTTON_BRIGHTNESS_DOWN  BUTTON_3
 
+typedef struct {
+const char *syntax;
+const char *description;
+} help_entry_t;
+
+static const help_entry_t help_entries[] = {
+    {"R=<255>",         "Set red brightness"        },
+    {"G=<255>",         "Set green brightness"      },
+    {"B=<255>",         "Set blue brightness"       },
+    {"RGB=<r>,<g>,<b>", "Set all three channels"    },
+    {"STATUS",          "Show the current RGB state"},
+    {"HELP",            "Show this help"            },
+    {"HISTORY",         "Show the the event history"},
+};
+
 static const char channel_letters[RGB_LED_COLOR_COUNT] = {
     [RGB_LED_COLOR_RED]     = 'R',
     [RGB_LED_COLOR_GREEN]   = 'G',
@@ -32,13 +47,51 @@ static const rgb_led_color_t command_channel_to_led[COMMAND_CHANNEL_COUNT] = {
     [COMMAND_CHANNEL_BLUE]  = RGB_LED_COLOR_BLUE,
 };
 
+static void print_help(void)
+{
+    size_t count = sizeof(help_entries) / sizeof(help_entries[0]);
+
+    printf("\n");
+    printf("Commands:\n");
+    for (size_t i = 0; i < count; i++) {
+        printf("    %-16s %s\n", help_entries[i].syntax, help_entries[i].description);
+    }
+
+    printf("Buttons:\n");
+    printf("    1   Select channel (R -> G -> B)\n");
+    printf("    2   Brightness +%d\n", BUTTON_BRIGHTNESS_STEP);
+    printf("    3   Brightness -%d\n", BUTTON_BRIGHTNESS_STEP);
+}
+
 static void print_rgb_state(void)
 {
+    printf("\n");
     printf("Channel %c | R=%u G=%u B=%u\n",
             channel_letters[rgb_control_get_selected_channel()],
             rgb_control_get_brightness(RGB_LED_COLOR_RED),
             rgb_control_get_brightness(RGB_LED_COLOR_GREEN),
             rgb_control_get_brightness(RGB_LED_COLOR_BLUE));
+}
+
+static void print_welcome(void)
+{   
+    printf("\n");
+    printf("#################################################\n");
+	printf("# INSTITUTO TECNOLOGICO DEL ESTADO DE CHIHUAHUA #\n");
+	printf("#                                               #\n");
+	printf("#      PROGRAMACION PARA SISTEMAS EMEBIDOS      #\n");
+	printf("#      PRACTICA 2                               #\n");
+    printf("#      ESP32 RGB LED brightness control         #\n");
+	printf("#                                               #\n");
+	printf("#################################################\n");
+	printf("#                                               #\n");
+	printf("#  Alumno: Elian Emmanuel Lopez Calahorra       #\n");
+	printf("#  Numero de control: 23060153                  #\n");
+	printf("#                                               #\n");
+	printf("#################################################\n");
+
+    print_help();
+    print_rgb_state();
 }
 
 /* Prints the new RGB result, of the error if the LED could not updated" → "Prints the new RGB state, or the error if the LED could not be updated */
@@ -78,11 +131,11 @@ static void handle_line(const char *line)
             break;
 
         case COMMAND_STATUS:
-            printf("Parsed: STATUS\n");
+            print_rgb_state();
             break;
 
         case COMMAND_HELP:
-            printf("Parsed: HELP\n");
+            print_help();
             break;
 
         case COMMAND_HISTORY:
@@ -97,6 +150,7 @@ static void handle_line(const char *line)
 void app_main(void)
 {
     ESP_ERROR_CHECK(bsp_init());
+    print_welcome();
 
     TickType_t last_toggle = 0;
     char line[SERIAL_LINE_MAX_LEN + 1];
