@@ -4,6 +4,7 @@
 #include "buttons.h"
 #include "rgb_control.h"
 #include "serial_line.h"
+#include "command_parser.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <stdio.h>
@@ -24,6 +25,54 @@ static const char channel_letters[RGB_LED_COLOR_COUNT] = {
     [RGB_LED_COLOR_GREEN]   = 'G',
     [RGB_LED_COLOR_BLUE]    = 'B',
 };
+
+static const rgb_led_color_t command_channel_to_led[COMMAND_CHANNEL_COUNT] = {
+    [COMMAND_CHANNEL_RED]   = RGB_LED_COLOR_RED,
+    [COMMAND_CHANNEL_GREEN] = RGB_LED_COLOR_GREEN,
+    [COMMAND_CHANNEL_BLUE]  = RGB_LED_COLOR_BLUE,
+};
+
+static void handle_line(const char *line)
+{
+    command_t cmd;
+    command_parser_err_t result = command_parser_parse(line, &cmd);
+
+    if (result != COMMAND_PARSE_OK) {
+        printf("Error: %s: \"%s\". Type HELP for list of commands\n",
+                command_parser_result_to_str(result), line);
+        return;
+    }
+
+    switch (cmd.type) {
+        case COMMAND_SET_CHANNEL:
+            printf("Parsed: set channel %c to %u\n",
+                    channel_letters[command_channel_to_led[cmd.params.set_channel.channel]],
+                    cmd.params.set_channel.value);
+            break;
+
+        case COMMAND_SET_RGB:
+            printf("Parsed: set RGB to %u, %u, %u\n",
+                    cmd.params.set_rgb.red,
+                    cmd.params.set_rgb.green,
+                    cmd.params.set_rgb.blue);
+            break;
+
+        case COMMAND_STATUS:
+            printf("Parsed: STATUS\n");
+            break;
+
+        case COMMAND_HELP:
+            printf("Parsed: HELP\n");
+            break;
+
+        case COMMAND_HISTORY:
+            printf("Parsed: HISTORY\n");
+            break;
+
+        default:
+            break;
+    }
+}
 
 void app_main(void)
 {
@@ -81,7 +130,7 @@ void app_main(void)
         }
 
         if ((err == ESP_OK) && (line_ready == true)) {
-            printf("Recived: \"%s\"\n", line);
+            handle_line(line);
         }
 
         vTaskDelay(pdMS_TO_TICKS(MAIN_LOOP_PERIOD_MS));
