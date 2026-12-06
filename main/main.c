@@ -32,6 +32,26 @@ static const rgb_led_color_t command_channel_to_led[COMMAND_CHANNEL_COUNT] = {
     [COMMAND_CHANNEL_BLUE]  = RGB_LED_COLOR_BLUE,
 };
 
+static void print_rgb_state(void)
+{
+    printf("Channel %c | R=%u G=%u B=%u\n",
+            channel_letters[rgb_control_get_selected_channel()],
+            rgb_control_get_brightness(RGB_LED_COLOR_RED),
+            rgb_control_get_brightness(RGB_LED_COLOR_GREEN),
+            rgb_control_get_brightness(RGB_LED_COLOR_BLUE));
+}
+
+/* Prints the new RGB result, of the error if the LED could not updated" → "Prints the new RGB state, or the error if the LED could not be updated */
+static void report_rgb_result(esp_err_t err)
+{
+    if (err != ESP_OK) {
+        printf("Error: could not update the LED (%s)\n", esp_err_to_name(err));
+        return;
+    }
+
+    print_rgb_state();
+}
+
 static void handle_line(const char *line)
 {
     command_t cmd;
@@ -45,16 +65,16 @@ static void handle_line(const char *line)
 
     switch (cmd.type) {
         case COMMAND_SET_CHANNEL:
-            printf("Parsed: set channel %c to %u\n",
-                    channel_letters[command_channel_to_led[cmd.params.set_channel.channel]],
-                    cmd.params.set_channel.value);
+            report_rgb_result(rgb_control_set_channel(
+                command_channel_to_led[cmd.params.set_channel.channel],
+                cmd.params.set_channel.value));
             break;
 
         case COMMAND_SET_RGB:
-            printf("Parsed: set RGB to %u, %u, %u\n",
-                    cmd.params.set_rgb.red,
-                    cmd.params.set_rgb.green,
-                    cmd.params.set_rgb.blue);
+            report_rgb_result(rgb_control_set_all(
+                cmd.params.set_rgb.red,
+                cmd.params.set_rgb.green,
+                cmd.params.set_rgb.blue));
             break;
 
         case COMMAND_STATUS:
@@ -99,34 +119,27 @@ void app_main(void)
             switch (button_i) {
                 case BUTTON_CHANNEL_SELECT:
                     rgb_control_select_next_channel();
+                    print_rgb_state();
                     break;
                 
                 case BUTTON_BRIGHTNESS_UP:
-                    rgb_control_change_brightness(BUTTON_BRIGHTNESS_STEP);
+                    report_rgb_result(rgb_control_change_brightness(BUTTON_BRIGHTNESS_STEP));
                     break;
 
                 case BUTTON_BRIGHTNESS_DOWN:
-                    rgb_control_change_brightness(-BUTTON_BRIGHTNESS_STEP);
+                    report_rgb_result(rgb_control_change_brightness(-BUTTON_BRIGHTNESS_STEP));
                     break;
 
                 default:
                     break;
             }
-
-            rgb_led_color_t channel = rgb_control_get_selected_channel();
-            printf("Channel %c | R=%u G=%u B=%u\n",
-                channel_letters[channel], 
-                rgb_control_get_brightness(RGB_LED_COLOR_RED),
-                rgb_control_get_brightness(RGB_LED_COLOR_GREEN),
-                rgb_control_get_brightness(RGB_LED_COLOR_BLUE)
-            );
         }
 
         bool line_ready;
         esp_err_t err = serial_line_read(line, sizeof(line), &line_ready);
 
         if (err == ESP_ERR_INVALID_SIZE) {
-            printf("Error: line too long (max %d characteres)\n", SERIAL_LINE_MAX_LEN);
+            printf("Error: line too long (max %d characters)\n", SERIAL_LINE_MAX_LEN);
         }
 
         if ((err == ESP_OK) && (line_ready == true)) {
