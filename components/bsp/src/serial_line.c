@@ -18,7 +18,7 @@ typedef struct {
 /* Line under construction: persists across calls until a terminator arrives */
 static serial_line_rx_t rx;
 
-/* Terminals sends BS (0x08) or DEL (0x7F) for the Backsapce key, depending on their settings*/
+/* Terminals send BS (0x08) or DEL (0x7F) for the Backspace key, depending on their settings */
 static bool is_backspace(char c)
 {
     return (c == '\b') || (c == 0x7F);

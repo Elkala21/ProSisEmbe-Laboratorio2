@@ -5,10 +5,12 @@
 #include "rgb_control.h"
 #include "serial_line.h"
 #include "command_parser.h"
+#include "event_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <stdio.h>
 #include <stdbool.h>
+#include <inttypes.h>
 
 #define STATUS_TOGGLE_PERIOD_MS 1000
 /* 10 ms = 1 FreeRTOS tick: fast enough to never miss a button press (~50 ms min) */
@@ -21,18 +23,18 @@
 #define BUTTON_BRIGHTNESS_DOWN  BUTTON_3
 
 typedef struct {
-const char *syntax;
-const char *description;
+    const char *syntax;
+    const char *description;
 } help_entry_t;
 
 static const help_entry_t help_entries[] = {
-    {"R=<255>",         "Set red brightness"        },
-    {"G=<255>",         "Set green brightness"      },
-    {"B=<255>",         "Set blue brightness"       },
+    {"R=<0-255>",       "Set red brightness"        },
+    {"G=<0-255>",       "Set green brightness"      },
+    {"B=<0-255>",       "Set blue brightness"       },
     {"RGB=<r>,<g>,<b>", "Set all three channels"    },
     {"STATUS",          "Show the current RGB state"},
     {"HELP",            "Show this help"            },
-    {"HISTORY",         "Show the the event history"},
+    {"HISTORY",         "Show the event history"},
 };
 
 static const char channel_letters[RGB_LED_COLOR_COUNT] = {
@@ -46,6 +48,56 @@ static const rgb_led_color_t command_channel_to_led[COMMAND_CHANNEL_COUNT] = {
     [COMMAND_CHANNEL_GREEN] = RGB_LED_COLOR_GREEN,
     [COMMAND_CHANNEL_BLUE]  = RGB_LED_COLOR_BLUE,
 };
+
+static const char *const event_source_names[EVENT_LOG_SOURCE_COUNT] = {
+    [EVENT_LOG_SOURCE_BUTTON] = "BUTTON",
+    [EVENT_LOG_SOURCE_UART]   = "UART",
+};
+
+static void print_history(void)
+{
+    size_t count = event_log_count();
+
+    if (count == 0) {
+        printf("History is empty\n");
+        return;
+    }
+
+    printf("History (%u events):\n", (unsigned)count);
+    for (size_t i = 0; i < count; i++) {
+        event_log_entry_t entry;
+
+        if (event_log_get(i, &entry) != EVENT_LOG_OK) {
+            continue;
+        }
+
+        /*
+         * PRIu32 (<inttypes.h>) expands to the right printf format for uint32_t on
+         * this platform ("u" or "lu"), avoiding -Wformat warnings; adjacent string
+         * literals are joined at compile time, e.g. "%8" "lu" -> "%8lu".
+         */
+        printf("  #%-3u [%8" PRIu32 " ms] %-6s R=%-3u G=%-3u B=%-3u\n",
+               (unsigned)(i + 1),
+               entry.timestamp_ms,
+               event_source_names[entry.source],
+               entry.red, entry.green, entry.blue);
+    }
+}
+
+static void log_rgb_change(event_log_source_t source)
+{
+    event_log_entry_t entry = {
+        .timestamp_ms   = (uint32_t)pdTICKS_TO_MS(xTaskGetTickCount()),
+        .source         = source,
+        .red            = rgb_control_get_brightness(RGB_LED_COLOR_RED),
+        .green          = rgb_control_get_brightness(RGB_LED_COLOR_GREEN),
+        .blue           = rgb_control_get_brightness(RGB_LED_COLOR_BLUE),
+    };
+
+    if (event_log_add(&entry) != EVENT_LOG_OK) {
+        printf("Warning: event not saved to history\n");
+    }
+}
 
 static void print_help(void)
 {
@@ -73,35 +125,36 @@ static void print_rgb_state(void)
 }
 
 static void print_welcome(void)
-{   
+{
     printf("\n");
     printf("#################################################\n");
-	printf("# INSTITUTO TECNOLOGICO DEL ESTADO DE CHIHUAHUA #\n");
-	printf("#                                               #\n");
-	printf("#      PROGRAMACION PARA SISTEMAS EMEBIDOS      #\n");
-	printf("#      PRACTICA 2                               #\n");
+    printf("# INSTITUTO TECNOLOGICO DEL ESTADO DE CHIHUAHUA #\n");
+    printf("#                                               #\n");
+    printf("#      PROGRAMACION PARA SISTEMAS EMBEBIDOS     #\n");
+    printf("#      PRACTICA 2                               #\n");
     printf("#      ESP32 RGB LED brightness control         #\n");
-	printf("#                                               #\n");
-	printf("#################################################\n");
-	printf("#                                               #\n");
-	printf("#  Alumno: Elian Emmanuel Lopez Calahorra       #\n");
-	printf("#  Numero de control: 23060153                  #\n");
-	printf("#                                               #\n");
-	printf("#################################################\n");
+    printf("#                                               #\n");
+    printf("#################################################\n");
+    printf("#                                               #\n");
+    printf("#  Alumno: Elian Emmanuel Lopez Calahorra       #\n");
+    printf("#  Numero de control: 23060153                  #\n");
+    printf("#                                               #\n");
+    printf("#################################################\n");
 
     print_help();
     printf("\n");
     print_rgb_state();
 }
 
-/* Prints the new RGB result, of the error if the LED could not updated" → "Prints the new RGB state, or the error if the LED could not be updated */
-static void report_rgb_result(esp_err_t err)
+/* Logs and prints the new RGB state, or prints the error if the LED could not be updated */
+static void report_rgb_result(esp_err_t err, event_log_source_t source)
 {
     if (err != ESP_OK) {
         printf("Error: could not update the LED (%s)\n", esp_err_to_name(err));
         return;
     }
 
+    log_rgb_change(source);
     print_rgb_state();
 }
 
@@ -120,18 +173,18 @@ static void handle_line(const char *line)
         case COMMAND_SET_CHANNEL:
             report_rgb_result(rgb_control_set_channel(
                 command_channel_to_led[cmd.params.set_channel.channel],
-                cmd.params.set_channel.value));
+                cmd.params.set_channel.value), EVENT_LOG_SOURCE_UART);
             break;
 
         case COMMAND_SET_RGB:
             report_rgb_result(rgb_control_set_all(
                 cmd.params.set_rgb.red,
                 cmd.params.set_rgb.green,
-                cmd.params.set_rgb.blue));
+                cmd.params.set_rgb.blue), EVENT_LOG_SOURCE_UART);
             break;
 
         case COMMAND_STATUS:
-        printf("\n");
+            printf("\n");
             print_rgb_state();
             break;
 
@@ -140,7 +193,7 @@ static void handle_line(const char *line)
             break;
 
         case COMMAND_HISTORY:
-            printf("Parsed: HISTORY\n");
+            print_history();
             break;
 
         default:
@@ -151,6 +204,11 @@ static void handle_line(const char *line)
 void app_main(void)
 {
     ESP_ERROR_CHECK(bsp_init());
+
+    if (event_log_init() != EVENT_LOG_OK) {
+        printf("Warning: history unavailable (out of memory)\n");
+    }
+
     print_welcome();
 
     TickType_t last_toggle = 0;
@@ -178,11 +236,11 @@ void app_main(void)
                     break;
                 
                 case BUTTON_BRIGHTNESS_UP:
-                    report_rgb_result(rgb_control_change_brightness(BUTTON_BRIGHTNESS_STEP));
+                    report_rgb_result(rgb_control_change_brightness(BUTTON_BRIGHTNESS_STEP), EVENT_LOG_SOURCE_BUTTON);
                     break;
 
                 case BUTTON_BRIGHTNESS_DOWN:
-                    report_rgb_result(rgb_control_change_brightness(-BUTTON_BRIGHTNESS_STEP));
+                    report_rgb_result(rgb_control_change_brightness(-BUTTON_BRIGHTNESS_STEP), EVENT_LOG_SOURCE_BUTTON);
                     break;
 
                 default:
